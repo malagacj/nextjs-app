@@ -1,4 +1,4 @@
-import { type Span, SpanStatusCode, context, propagation, trace } from '@opentelemetry/api'
+import { type Span, SpanStatusCode, context, isSpanContextValid, propagation, trace } from '@opentelemetry/api'
 
 export async function withServerSpan<T>(
   tracerName: string,
@@ -11,7 +11,14 @@ export async function withServerSpan<T>(
     keys: (headers) => [...headers.keys()],
   })
 
-  return trace.getTracer(tracerName).startActiveSpan(spanName, {}, parentCtx, async (span) => {
+  const parentSpan = trace.getSpan(parentCtx)
+  const hasIncomingContext = parentSpan != null && isSpanContextValid(parentSpan.spanContext())
+  const effectiveSpanName = hasIncomingContext
+    ? spanName
+    : `${request.method} ${new URL(request.url).pathname}`
+
+  return trace.getTracer(tracerName).startActiveSpan(effectiveSpanName, {}, parentCtx, async (span) => {
+    span.setAttribute('debug.request.url', request.url)
     try {
       const result = await handler(span)
       span.setStatus({ code: SpanStatusCode.OK })

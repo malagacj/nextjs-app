@@ -1,10 +1,8 @@
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc'
-import { credentials } from '@grpc/grpc-js'
+import { OTLPHttpJsonTraceExporter } from '@vercel/otel'
 import { TraceFlags, SpanKind, SpanStatusCode } from '@opentelemetry/api'
 
-const exporter = new OTLPTraceExporter({
+const exporter = new OTLPHttpJsonTraceExporter({
   url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-  credentials: credentials.createInsecure(),
 })
 
 const browserResource = { attributes: { 'service.name': process.env.OTEL_SERVICE_NAME ?? 'browser' } }

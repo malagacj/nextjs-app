@@ -9,11 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@grpc/grpc-js": "^1.14.3",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/context-zone": "^2.6.1",
     "@opentelemetry/core": "^2.6.1",
-    "@opentelemetry/exporter-trace-otlp-grpc": "^0.214.0",
     "@opentelemetry/sdk-trace-base": "^2.6.1",
     "@opentelemetry/sdk-trace-web": "^2.6.1",
     "@vercel/otel": "^2.1.1",

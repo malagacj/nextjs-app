@@ -1,6 +1,7 @@
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc'
-import { credentials } from '@grpc/grpc-js'
-import { registerOTel } from '@vercel/otel'
+import { registerOTel, OTLPHttpJsonTraceExporter } from '@vercel/otel'
+import { ExportResultCode } from '@opentelemetry/core'
+import type { ExportResult } from '@opentelemetry/core'
+import type { SpanExporter, ReadableSpan } from '@opentelemetry/sdk-trace-base'
 
 // Spans for these routes are suppressed entirely, including child spans that
 // do not carry next.route themselves (e.g. NextNodeServer.startResponse).
@@ -38,9 +39,8 @@ export function register() {
     registerOTel({
       serviceName: process.env.OTEL_SERVICE_NAME,
       traceExporter: new FilteringExporter(
-        new OTLPTraceExporter({
+        new OTLPHttpJsonTraceExporter({
           url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-          credentials: credentials.createInsecure(),
         }),
       ),
       instrumentationConfig: {
