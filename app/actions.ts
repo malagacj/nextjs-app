@@ -6,8 +6,8 @@ import { withServerActionSpan } from '@/lib/otel-server'
 
 type ServerActionResponse = {
   status: string
-  trace_id: string | null
-  span_id: string | null
+  trace_id: string
+  span_id: string
   hola: unknown
 }
 
@@ -19,13 +19,10 @@ export async function getServerActionMessage(): Promise<ServerActionResponse> {
   return withServerActionSpan('server-action', 'getServerActionMessage', carrier, async (span) => {
     const { traceId, spanId } = span.spanContext()
 
-    const host = headersList.get('host') ?? 'localhost:3000'
-    const protocol = host.startsWith('localhost') ? 'http' : 'https'
-
     const outgoingHeaders: Record<string, string> = {}
     propagation.inject(context.active(), outgoingHeaders)
 
-    const res = await fetch(`${protocol}://${host}/api/proxy`, { headers: outgoingHeaders })
+    const res = await fetch(`${process.env.PROXY_URL}/`, { headers: outgoingHeaders })
     const hola = await res.json()
 
     return {

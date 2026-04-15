@@ -2,11 +2,11 @@ import { WebTracerProvider } from '@opentelemetry/sdk-trace-web'
 import { ZoneContextManager } from '@opentelemetry/context-zone'
 import { BatchSpanProcessor, type SpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace-base'
 import { type ExportResult, ExportResultCode } from '@opentelemetry/core'
-import { context, propagation, trace, type Tracer } from '@opentelemetry/api'
+import { type Context, context, propagation, trace, type Tracer } from '@opentelemetry/api'
 
 class ServerBridgeExporter implements SpanExporter {
   export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
-const payload = spans.map((span) => ({
+    const payload = spans.map((span) => ({
       name: span.name,
       traceId: span.spanContext().traceId,
       spanId: span.spanContext().spanId,
@@ -34,10 +34,10 @@ function hrTimeToMs([seconds, nanos]: [number, number]): number {
 }
 
 let provider: WebTracerProvider | null = null
-let _pendingServerActionContext: import('@opentelemetry/api').Context | null = null
+const _pendingServerActionContexts: Context[] = []
 
-export function setPendingServerActionContext(ctx: import('@opentelemetry/api').Context): void {
-  _pendingServerActionContext = ctx
+export function setPendingServerActionContext(ctx: Context): void {
+  _pendingServerActionContexts.push(ctx)
 }
 
 if (typeof window !== 'undefined') {
@@ -53,8 +53,7 @@ if (typeof window !== 'undefined') {
     const isServerAction = initHeaders.has('Next-Action') || (requestHeaders?.has('Next-Action') ?? false)
 
     if (isServerAction) {
-      const ctx = _pendingServerActionContext ?? context.active()
-      _pendingServerActionContext = null
+      const ctx = _pendingServerActionContexts.shift() ?? context.active()
       const carrier: Record<string, string> = {}
       propagation.inject(ctx, carrier)
       if (input instanceof Request) {

@@ -41,7 +41,6 @@ export async function withServerSpan<T>(
     : `${request.method} ${new URL(request.url).pathname}`
 
   return trace.getTracer(tracerName).startActiveSpan(effectiveSpanName, {}, parentCtx, async (span) => {
-    span.setAttribute('debug.request.url', request.url)
     try {
       const result = await handler(span)
       span.setStatus({ code: SpanStatusCode.OK })
