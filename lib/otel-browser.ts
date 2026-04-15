@@ -79,3 +79,32 @@ export function getTracer(): Tracer {
 export async function flush(): Promise<void> {
   await provider?.forceFlush()
 }
+
+export async function traceAction<T>(spanName: string, action: () => Promise<T>): Promise<T> {
+  const span = getTracer().startSpan(`server.action.${spanName}`)
+  const ctx = trace.setSpan(context.active(), span)
+  setPendingServerActionContext(ctx)
+  try {
+    return await action()
+  } finally {
+    span.end()
+    await flush()
+  }
+}
+
+export async function traceFetch(
+  spanName: string,
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const span = getTracer().startSpan(`server.fetch.${spanName}`)
+  const ctx = trace.setSpan(context.active(), span)
+  const headers = new Headers(init?.headers)
+  propagation.inject(ctx, { set: (_, k, v) => headers.set(k, v), keys: () => [] })
+  try {
+    return await fetch(input, { ...init, headers })
+  } finally {
+    span.end()
+    await flush()
+  }
+}

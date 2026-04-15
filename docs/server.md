@@ -40,7 +40,11 @@ For API route handlers. Extracts `traceparent` from the `Request` headers using 
 
 ### `withServerActionSpan(tracerName, spanName, carrier, handler)`
 
-For server actions. Server actions don't have a `Request` object, so the caller must build the carrier manually from `next/headers`:
+For server actions. **Optional** — `@vercel/otel` automatically extracts the browser's `traceparent` for server action requests and sets it as `context.active()`, the same as it does for API routes. `propagation.inject(context.active(), outgoingHeaders)` will produce a correctly linked traceparent without this wrapper.
+
+Use `withServerActionSpan` when you want a **named span** for the server action itself visible in the trace, or explicit error recording on the span.
+
+When used, server actions don't have a `Request` object, so the caller must build the carrier manually from `next/headers`:
 
 ```ts
 const headersList = await headers()
