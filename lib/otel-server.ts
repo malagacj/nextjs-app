@@ -1,5 +1,28 @@
 import { type Span, SpanStatusCode, context, isSpanContextValid, propagation, trace } from '@opentelemetry/api'
 
+export async function withServerActionSpan<T>(
+  tracerName: string,
+  spanName: string,
+  carrier: Record<string, string>,
+  handler: (span: Span) => Promise<T>,
+): Promise<T> {
+  const parentCtx = propagation.extract(context.active(), carrier)
+
+  return trace.getTracer(tracerName).startActiveSpan(spanName, {}, parentCtx, async (span) => {
+    try {
+      const result = await handler(span)
+      span.setStatus({ code: SpanStatusCode.OK })
+      return result
+    } catch (err) {
+      span.recordException(err as Error)
+      span.setStatus({ code: SpanStatusCode.ERROR, message: String(err) })
+      throw err
+    } finally {
+      span.end()
+    }
+  })
+}
+
 export async function withServerSpan<T>(
   tracerName: string,
   spanName: string,
