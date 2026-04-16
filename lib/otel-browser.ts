@@ -99,27 +99,28 @@ export async function flush(): Promise<void> {
 
 export async function traceBrowserElement<T>(spanName: string, fn: (ctx: Context) => Promise<T>, parentCtx?: Context, doFlush = true): Promise<T> {
   const parent = parentCtx ?? context.active()
-  const span = getTracer().startSpan(spanName, {}, parent)
-  const ctx = trace.setSpan(parent, span)
-  try {
-    return await context.with(ctx, () => fn(ctx))
-  } finally {
-    span.end()
-    if (doFlush) await flush()
-  }
+  return getTracer().startActiveSpan(spanName, {}, parent, async (span) => {
+    const ctx = context.active()
+    try {
+      return await fn(ctx)
+    } finally {
+      span.end()
+      if (doFlush) await flush()
+    }
+  })
 }
 
 export async function traceAction<T>(spanName: string, action: () => Promise<T>, parentCtx?: Context, doFlush = true): Promise<T> {
   const parent = parentCtx ?? context.active()
-  const span = getTracer().startSpan(`server.action.${spanName}`, {}, parent)
-  const ctx = trace.setSpan(parent, span)
-  setPendingServerActionContext(ctx)
-  try {
-    return await action()
-  } finally {
-    span.end()
-    if (doFlush) await flush()
-  }
+  return getTracer().startActiveSpan(`server.action.${spanName}`, {}, parent, async (span) => {
+    setPendingServerActionContext(context.active())
+    try {
+      return await action()
+    } finally {
+      span.end()
+      if (doFlush) await flush()
+    }
+  })
 }
 
 export async function traceFetch(
@@ -130,13 +131,13 @@ export async function traceFetch(
   doFlush = true,
 ): Promise<Response> {
   const parent = parentCtx ?? context.active()
-  const span = getTracer().startSpan(`server.fetch.${spanName}`, {}, parent)
-  const ctx = trace.setSpan(parent, span)
-  setPendingFetchContext(ctx)
-  try {
-    return await fetch(input, init)
-  } finally {
-    span.end()
-    if (doFlush) await flush()
-  }
+  return getTracer().startActiveSpan(`server.fetch.${spanName}`, {}, parent, async (span) => {
+    setPendingFetchContext(context.active())
+    try {
+      return await fetch(input, init)
+    } finally {
+      span.end()
+      if (doFlush) await flush()
+    }
+  })
 }
