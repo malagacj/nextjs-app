@@ -2,7 +2,7 @@ import { WebTracerProvider } from '@opentelemetry/sdk-trace-web'
 import { ZoneContextManager } from '@opentelemetry/context-zone'
 import { BatchSpanProcessor, type SpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace-base'
 import { type ExportResult, ExportResultCode } from '@opentelemetry/core'
-import { type Context, context, propagation, trace, type Tracer } from '@opentelemetry/api'
+import { type Context, context, propagation, trace, type Tracer, type SpanContext } from '@opentelemetry/api'
 
 class ServerBridgeExporter implements SpanExporter {
   export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
@@ -33,11 +33,20 @@ function hrTimeToMs([seconds, nanos]: [number, number]): number {
   return seconds * 1000 + Math.round(nanos / 1e6)
 }
 
+function injectTraceparent(spanCtx: SpanContext, headers: Headers): void {
+  headers.set('traceparent', `00-${spanCtx.traceId}-${spanCtx.spanId}-01`)
+}
+
 let provider: WebTracerProvider | null = null
 const _pendingServerActionContexts: Context[] = []
+const _pendingFetchContexts: Context[] = []
 
 export function setPendingServerActionContext(ctx: Context): void {
   _pendingServerActionContexts.push(ctx)
+}
+
+export function setPendingFetchContext(ctx: Context): void {
+  _pendingFetchContexts.push(ctx)
 }
 
 if (typeof window !== 'undefined') {
@@ -67,6 +76,14 @@ if (typeof window !== 'undefined') {
         initHeaders.set(key, value)
       }
       return originalFetch(input, { ...init, headers: initHeaders })
+    }
+    const pendingFetchCtx = _pendingFetchContexts.shift()
+    if (pendingFetchCtx) {
+      const spanCtx = trace.getSpan(pendingFetchCtx)?.spanContext()
+      if (spanCtx) {
+        injectTraceparent(spanCtx, initHeaders)
+        return originalFetch(input, { ...init, headers: initHeaders })
+      }
     }
     return originalFetch(input, init)
   }
@@ -115,10 +132,9 @@ export async function traceFetch(
   const parent = parentCtx ?? context.active()
   const span = getTracer().startSpan(`server.fetch.${spanName}`, {}, parent)
   const ctx = trace.setSpan(parent, span)
-  const headers = new Headers(init?.headers)
-  propagation.inject(ctx, { set: (_, k, v) => headers.set(k, v), keys: () => [] })
+  setPendingFetchContext(ctx)
   try {
-    return await fetch(input, { ...init, headers })
+    return await fetch(input, init)
   } finally {
     span.end()
     if (doFlush) await flush()
