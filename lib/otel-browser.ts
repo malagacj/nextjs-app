@@ -80,15 +80,28 @@ export async function flush(): Promise<void> {
   await provider?.forceFlush()
 }
 
-export async function traceAction<T>(spanName: string, action: () => Promise<T>): Promise<T> {
-  const span = getTracer().startSpan(`server.action.${spanName}`)
-  const ctx = trace.setSpan(context.active(), span)
+export async function traceBrowserElement<T>(spanName: string, fn: (ctx: Context) => Promise<T>, parentCtx?: Context, doFlush = true): Promise<T> {
+  const parent = parentCtx ?? context.active()
+  const span = getTracer().startSpan(spanName, {}, parent)
+  const ctx = trace.setSpan(parent, span)
+  try {
+    return await context.with(ctx, () => fn(ctx))
+  } finally {
+    span.end()
+    if (doFlush) await flush()
+  }
+}
+
+export async function traceAction<T>(spanName: string, action: () => Promise<T>, parentCtx?: Context, doFlush = true): Promise<T> {
+  const parent = parentCtx ?? context.active()
+  const span = getTracer().startSpan(`server.action.${spanName}`, {}, parent)
+  const ctx = trace.setSpan(parent, span)
   setPendingServerActionContext(ctx)
   try {
     return await action()
   } finally {
     span.end()
-    await flush()
+    if (doFlush) await flush()
   }
 }
 
@@ -96,15 +109,18 @@ export async function traceFetch(
   spanName: string,
   input: RequestInfo | URL,
   init?: RequestInit,
+  parentCtx?: Context,
+  doFlush = true,
 ): Promise<Response> {
-  const span = getTracer().startSpan(`server.fetch.${spanName}`)
-  const ctx = trace.setSpan(context.active(), span)
+  const parent = parentCtx ?? context.active()
+  const span = getTracer().startSpan(`server.fetch.${spanName}`, {}, parent)
+  const ctx = trace.setSpan(parent, span)
   const headers = new Headers(init?.headers)
   propagation.inject(ctx, { set: (_, k, v) => headers.set(k, v), keys: () => [] })
   try {
     return await fetch(input, { ...init, headers })
   } finally {
     span.end()
-    await flush()
+    if (doFlush) await flush()
   }
 }

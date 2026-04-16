@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { context, trace } from '@opentelemetry/api'
-import { getTracer, flush, setPendingServerActionContext } from '@/lib/otel-browser'
+import { traceBrowserElement, traceAction, traceFetch } from '@/lib/otel-browser'
 import { getServerActionMessage } from './actions'
 
 export default function ServerActionButton() {
@@ -13,25 +12,20 @@ export default function ServerActionButton() {
     setLoading(true)
     setResult(null)
 
-    const tracer = getTracer()
-    const buttonSpan = tracer.startSpan('server-action.button.click')
-    const buttonCtx = trace.setSpan(context.active(), buttonSpan)
-
     try {
-      const actionSpan = tracer.startSpan('server-action.invoke', {}, buttonCtx)
-      const actionCtx = trace.setSpan(buttonCtx, actionSpan)
-
-      setPendingServerActionContext(actionCtx)
-      const data = await getServerActionMessage()
-      actionSpan.end()
-
-      setResult(JSON.stringify(data, null, 2))
+      await traceBrowserElement('browser.server-action.button.click', async (ctx) => {
+        const data = await traceAction('invoke1', () => getServerActionMessage(), ctx, false)
+        const data2 = await traceAction('invoke2', () => getServerActionMessage(), ctx, false)
+        await traceBrowserElement('browser.sleep', async () => {
+          await new Promise((resolve) => setTimeout(resolve, 2000))
+        }, ctx, false)
+        await traceFetch('proxy', '/api/proxy', undefined, ctx, false)
+        setResult(JSON.stringify(data, null, 2))
+      })
     } catch (err) {
       setResult(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
-      buttonSpan.end()
       setLoading(false)
-      await flush()
     }
   }
 
